@@ -1,114 +1,44 @@
-# 输出契约与接口规范（FORMAT）
+# 输出契约与证据映射规范（FORMAT）
 
-`/app/output/result.json` 必须包含 `case_id`、`case.json` 中 `output_contract`（或 `result_schema` / `expected_output` / `contract`）声明的全部顶层字段，以及运行状态、来源、不确定性与变更记录。
-
----
-
-## 一、`slide_spec.json` 输入契约（模型唯一维护文件）
-
-```jsonc
-{
-  "deck_title": "演示稿总标题",
-  "audience": "组会 / 学术答辩 / 评审",
-  "time_minutes": 12,
-  "main_line": "问题→方法→关键证据→结果→限制与结论",
-  "slides": [
-    {
-      "index": 1,
-      "layout_index": 0,
-      "role": "title",
-      "title": "主标题",
-      "subtitle": "副标题或作者单位",
-      "claim": "本页一句话核心主张",
-      "bullets": ["要点1（≤22字）", "要点2"],
-      "figures": [
-        {
-          "path": "/app/work/extracted_media/fig1.png",
-          "paper_ref": "Fig. 1",
-          "caption": "Fig. 1 关键对比结果",
-          "placement": "side",
-          "kind": "experimental_result"
-        }
-      ],
-      "notes": "80–150字演讲备注：点明过渡、图内焦点与可能的追问回应。",
-      "evidence": {
-        "source": "Section 3.2",
-        "figure_refs": ["Fig. 1"],
-        "table_refs": [],
-        "page_numbers": [4],
-        "verbatim_anchor": "逐字摘自源材料的定位句子"
-      }
-    }
-  ],
-  "uncertainty": [
-    { "item": "对照组 p 值", "reason": "原文未报告", "impact": "正文已诚实标注未报告" }
-  ]
-}
-```
+`/app/output/result.json` 必须包含 `case_id`、核心交付字段以及 `/input/case.json` 中 `output_contract`（或 `result_schema` / `expected_output` / `contract`）声明的全部顶层字段。
 
 ---
 
-## 二、`output_contract` 六种形态自动兼容规则
+## 一、`output_contract` 六种形态自动兼容
 
-`audit_delivery.py` 自动从 `case.json` 解析 `output_contract` 并兼容以下 6 种写法：
+`template_tool.py` 自动识别以下 6 种契约写法并校验全部顶层键存在：
+1. 列表形态：`["case_id", "status", "deck_title"]`
+2. `fields` 字符串列表：`{"fields": ["deck_title", "slides", "evidence_map"]}`
+3. `fields` 对象列表：`{"fields": [{"name": "deck"}, {"name": "slides"}]}`
+4. `fields` 类型字典：`{"fields": {"slides": "array", "rendering": "object"}}`
+5. JSON Schema：`{"type": "object", "required": ["case_id"], "properties": {"slide_count": {"type": "integer"}}}`
+6. 平面模板字典：`{"deck_title": "", "slide_count": 0}`
 
-```jsonc
-["case_id", "status", "custom_flag"]
-{ "fields": ["deck_title", "slides", "evidence_map"] }
-{ "fields": [{"name": "deck"}, {"name": "slides"}] }
-{ "fields": {"slides": "array", "rendering": "object"} }
-{ "type": "object", "required": ["case_id"], "properties": {"slide_count": {}} }
-{ "deck_title": "", "slide_count": 0 }
-```
-
-- 凡可从 `slide_spec.json`、`slides.pptx`、`build_meta.json` 派生的字段均机械填充（同义字段 `deck_title` / `slides` / `slide_count` / `pptx_path` / `pdf_preview` / `png_previews` 自动映射）；JSON Schema 只取 `required` 与 `properties` 下的键，不会把 `type` 等元信息写进结果；
-- 确实无法派生的扩展字段统一置 `null` 并在 `_contract_note` 中说明，严禁模型为凑字段伪造值。
+> 若某个声明字段在当前输入下确实无法获取，填写 `null` 并在 `uncertainty` 说明原因，严禁伪造数据。
 
 ---
 
-## 三、`result.json` 与状态机语义
+## 二、`result.json` 核心结构与状态语义
 
-- `status` 仅取三值：`success`（0 `[ERROR]` 且渲染可用且无未核实缺图）| `partial`（0 `[ERROR]`，但存在渲染不可用/缺图/字体回退/未报告项）| `failed`（存在致命 `[ERROR]` 或无法打开 `.pptx`）。
-- 顶层固定包含：`case_id`、`status`、`status_detail`、`deck`、`deliverables`（`pptx`、`pdf_preview`、`png_previews`、`evidence_map`、`adaptation_report`）、`template`、`rendering`、`sources`、`uncertainty`、`change_records`、`limits`。
+- **`status` 枚举**：
+  - `success`：可编辑 `slides.pptx` 有效、继承目标模板母版、图表无畸变，且完成真实 `PDF/PNG` 渲染（三方页数一致且磁盘文件存在）；
+  - `partial`：已交付可编辑 `slides.pptx`，但存在无渲染环境、扫描件受限、缺图或未报告指标等局限（必须如实写入 `uncertainty` 与 `limits`）；
+  - `failed`：无法生成有效 `.pptx` 或存在未解决的致命错误。
+- **`evidence_map` 四要素**：每页对应源材料的主体/对照组、原始数值与单位、适用条件/限定词、原文精确位置（章节/页码/图或表编号/逐字锚点）。
 
 ---
 
-## 四、最小合法示例（⚠️ 虚构示意，非官方隐藏案例）
+## 三、最小调用示例与示意输出（⚠️ 虚构示例，非官方隐藏案例）
 
-**最小输入（`/app/work/slide_spec.json` 节选）**：
-```json
-{
-  "deck_title": "自适应催化反应动力学研究",
-  "audience": "学术组会",
-  "time_minutes": 10,
-  "main_line": "问题→方法→关键证据→结论",
-  "slides": [
-    {
-      "index": 1, "layout_index": 0, "role": "title",
-      "title": "自适应催化反应动力学研究", "subtitle": "研究组汇报",
-      "claim": "提出原位表征策略定位催化活性位点演化。",
-      "bullets": [], "figures": [],
-      "notes": "开场点题：说明传统表征难以捕捉瞬态活性位点，引出本文原位方法。",
-      "evidence": { "source": "Abstract", "figure_refs": [], "table_refs": [], "page_numbers": [1], "verbatim_anchor": "We propose an in-situ strategy to track active sites." }
-    },
-    {
-      "index": 2, "layout_index": 1, "role": "content",
-      "title": "催化转化率对比结果",
-      "claim": "方案 M 在 350 K 下转化率达 84.2%（基线 B 为 68.0%，提升 +16.2 个百分点）。",
-      "bullets": ["350 K 转化率 84.2% vs 基线 68.0%", "连续运行 24 h 选择性保持 95.1%"],
-      "figures": [{ "path": "/app/work/extracted_media/fig1.png", "paper_ref": "Fig. 1", "caption": "Fig. 1 350 K 转化率对比", "placement": "side", "kind": "experimental_result" }],
-      "notes": "指 Fig. 1 右侧曲线说明 24 h 稳定性；若被问及 400 K 数据，说明原文未报告。",
-      "evidence": { "source": "Section 3.1", "figure_refs": ["Fig. 1"], "table_refs": [], "page_numbers": [3], "verbatim_anchor": "Conversion reaches 84.2% at 350 K compared to 68.0% for baseline B." }
-    }
-  ],
-  "uncertainty": []
-}
-```
-
-**典型调用**：
+**调用命令**：
 ```bash
-python3 "$SKILL_DIR/scripts/adapt_deck.py" --spec /app/work/slide_spec.json --template /input/template.pptx --out-dir /app/output
-python3 "$SKILL_DIR/scripts/audit_delivery.py" --spec /app/work/slide_spec.json --pptx /app/output/slides.pptx --build-meta /app/output/build_meta.json --env-profile /app/work/env_profile.json --case-json /input/case.json --out-dir /app/output
+# 1. 零依赖探底
+python3 "$SKILL_DIR/scripts/template_tool.py" inspect --input /input --work /app/work
+# 2. 按需复用 pdf-skill 命令提取论文原图（纯 PDF 场景）
+pdfimages -png /input/paper.pdf /app/work/fig
+# 3. 直接用 python-pptx 以目标模板为底本生成 /app/output/slides.pptx 并写出 /app/output/result.json
+# 4. 确定性渲染与模板适配分级审计
+python3 "$SKILL_DIR/scripts/template_tool.py" audit --input /input --output /app/output --work /app/work
 ```
 
 **示意输出（`/app/output/result.json` 节选，⚠️ 虚构示例）**：
@@ -116,12 +46,40 @@ python3 "$SKILL_DIR/scripts/audit_delivery.py" --spec /app/work/slide_spec.json 
 {
   "case_id": "demo-template-001",
   "status": "success",
-  "status_detail": "已完成真模板适配、批量一致性检查与渲染导出（0 ERROR）。",
-  "deck": { "title": "自适应催化反应动力学研究", "slide_count_actual": 2 },
-  "deliverables": {
-    "pptx": "slides.pptx", "pdf_preview": "preview/preview.pdf",
-    "png_previews": ["preview/slide-01.png", "preview/slide-02.png"],
-    "evidence_map": "evidence_map.json", "adaptation_report": "adaptation_report.json"
-  }
+  "deck": {
+    "title": "自适应催化反应动力学研究",
+    "audience": "学术组会",
+    "time_minutes": 10,
+    "slide_count": 6,
+    "pptx_path": "/app/output/slides.pptx"
+  },
+  "template": {
+    "source_template": "target_template.pptx",
+    "master_inherited": true,
+    "layouts_used": ["Title Slide", "Title and Content"],
+    "font_notes": "保留主题结构，东亚字体绑定 Noto Sans CJK SC，西文绑定 DejaVu Sans"
+  },
+  "evidence_map": [
+    {
+      "slide": 2,
+      "claim": "方案 M 在 350 K 下转化率达 84.2%（基线 B 为 68.0%，提升 +16.2 个百分点）。",
+      "source_loc": "Section 3.1, p.3, Fig. 1",
+      "verbatim_anchor": "Conversion reaches 84.2% at 350 K compared to 68.0% for baseline B."
+    }
+  ],
+  "rendering": {
+    "renderer": "libreoffice + pdftoppm",
+    "pdf_path": "/app/output/preview/preview.pdf",
+    "png_paths": ["/app/output/preview/slide-01.png", "/app/output/preview/slide-02.png"],
+    "page_counts": {"pptx": 6, "pdf": 6, "png": 6}
+  },
+  "change_records": [
+    {"slide": 2, "change": "迁入目标模板 Title and Content 版式，右半区等比插入 Fig. 1", "reason": "消除旧 4:3 模板与字号不一致"}
+  ],
+  "sources": ["paper.pdf", "target_template.pptx"],
+  "uncertainty": [
+    {"item": "400 K 转化率", "reason": "原文未报告", "impact": "页面明确标注未报告"}
+  ],
+  "limits": []
 }
 ```
