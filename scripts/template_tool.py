@@ -8,8 +8,9 @@ from xml.etree import ElementTree as ET
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE as Shape
-from native import frame
+from native import frame, furniture, usable, ROLES, free_box
 from proof import compare, evidence_page, export_info, pdf_pages, render, sheet, workbook_check
+from evidence import supplement, audit_sources, migration_review
 
 def read(p):
     return json.loads(p.read_text(encoding='utf-8-sig'))
@@ -76,9 +77,48 @@ def theme(master):
                 fonts[family+'.'+script] = f.get('typeface')
     return {'colors':palette,'fonts':fonts}
 
+def recommendations(info):
+    """Rank real slots within each master, without conflating layouts with identical names."""
+    result={k:[] for k in ('cover','body','compare','figure','chart','conclusion')}
+    for l in info['layouts']:
+        sample=next((s for s in info['slides'] if not s['hidden'] and
+                     (s['master_index'],s['layout_index'])==(l['master_index'],l['index'])),None)
+        boxes={s['ph_idx']:s['box'] for s in sample['shapes'] if 'ph_idx' in s} if sample else {}
+        ph=l['placeholders']
+        types=[p['type'] for p in ph]
+        title=any(t in ROLES['title'] for t in types)
+        body=[p for p in ph if p['type'] in ROLES['body']]
+        def box(p): return boxes.get(p['idx'],[p[k+'_pt'] for k in ('left','top','width','height')])
+        def area(p):
+            b=box(p)
+            return b[2]*b[3] if usable(b) else 0
+        body.sort(key=area,reverse=True)
+        cover='CENTER_TITLE' in types or 'SUBTITLE' in types or (title and not body and 'CHART' not in types)
+        for role in result:
+            choices=[p for p in ph if p['type'] in ROLES.get(role,ROLES['body']) and area(p)]
+            bonus=0
+            if role=='cover':
+                if not cover: continue
+                choices=[p for p in ph if p['type'] in ROLES['title']]
+                bonus=2 if 'SUBTITLE' in types else 1
+            elif role=='compare':
+                if len(body)<2 or area(body[1])<.4*area(body[0]): continue
+                choices=body
+            elif role=='figure' and not choices: choices=body
+            elif role=='conclusion' and not choices and cover:
+                choices=[p for p in ph if p['type'] in ROLES['title']]
+            if not choices: continue
+            p=max(choices,key=lambda p:(p['type']==role.upper(),area(p)))
+            bonus+=3*int(p['type'] in ('CHART','PICTURE'))+int(bool(sample))
+            score=bonus+area(p)/(info['width_pt']*info['height_pt'])
+            result[role].append(dict(master_index=l['master_index'],layout_index=l['index'],name=l['name'],
+                sample=sample['index'] if sample else None,ph_idx=p['idx'],type=p['type'],box=box(p),score=round(score,3)))
+    for rows in result.values(): rows.sort(key=lambda x:-x['score'])
+    return result
+
 def shape_row(sh):
     row = dict(shape_id=sh.shape_id,name=sh.name,box=frame(sh))
-    if sh.is_placeholder: row['ph_idx'] = sh.placeholder_format.idx
+    if sh.is_placeholder: row.update(ph_idx=sh.placeholder_format.idx,ph_type=sh.placeholder_format.type.name)
     if sh.has_text_frame:
         row['text'] = sh.text
         style = sh._element.xpath('.//a:rPr|.//a:defRPr')
@@ -86,7 +126,14 @@ def shape_row(sh):
             f = style[0]
             if f.get('sz'): row['pt'] = int(f.get('sz'))/100
             row.update({k:v[0].get('typeface') for k in ('latin','ea') if (v:=f.xpath('a:'+k))})
-    if sh.has_table: row['table'] = [[c.text for c in tr.cells] for tr in sh.table.rows]
+    if sh.has_table:
+        row['table'] = [[c.text for c in tr.cells] for tr in sh.table.rows]
+        merges=[]
+        for i,tr in enumerate(sh.table.rows):
+            for j,c in enumerate(tr.cells):
+                if getattr(c,'is_merge_origin',False) or getattr(c,'is_spanned',False):
+                    merges.append(dict(row=i,col=j,origin=c.is_merge_origin,spanned=c.is_spanned,rows=c.span_height,cols=c.span_width))
+        if merges: row['merges']=merges
     if sh.has_chart:
         try:
             row['workbook'] = workbook_check(sh.chart)
@@ -155,6 +202,11 @@ def inspect_pptx(path, assets=None):
                 title=title.text if title is not None else '',title_y_pt=frame(title)[1] if title is not None else None,
                 notes=notes.text if notes is not None else '',shapes=rows,media=media,
                 table_count=sum('table' in r for r in rows)))
+        for row,hint in zip(out['slides'],furniture(list(doc.slides),out['width_pt'],out['height_pt'])):
+            boxes=[x['box'] for x in row['shapes'] if x.get('ph_type') in ('BODY','OBJECT','PICTURE','CHART','TABLE') and usable(x['box'])]
+            hint['region']=free_box(boxes,[b for b in hint['reserved'] if usable(b)])
+            row['sample_hints']=hint
+        out['recommendations']=recommendations(out)
         out.update(valid=bool(out['layouts']),slide_count=len(out['slides']),
                    visible_slide_count=sum(not s['hidden'] for s in out['slides']),fonts=sorted(fonts))
     except Exception as e: out['error'] = str(e)
@@ -177,7 +229,9 @@ def materials(folder,work):
             text = '\n'.join(pages)
             item.update(pages=len(pages),text_file=str(path),char_count=len(text.strip()),
                 sparse_pages=[j for j,t in enumerate(pages,1) if len(t.strip())<35],
-                scanned_or_empty=not text.strip(),refs=sorted(set(re.findall(r'(?:Fig(?:ure)?\.?|Table|[图表])\s*[A-Za-z]?\d+[a-z]?',text,re.I)))[:70])
+                scanned_or_empty=not text.strip(),
+                refs=sorted(set(re.findall(r'(?:Fig(?:ure)?\.?|Table|[图表])\s*[A-Za-z]?\d+[a-z]?',text,re.I)))[:70])
+            if ext=='.pdf': supplement(f,pages,item,work,len(items))
         except Exception as e: item['read_error'] = str(e)[:200]
     return items, images
 
@@ -212,14 +266,17 @@ def inspect_cmd(folder,work,case):
                 available_images=images,template_info=info,starting_deck_baseline=draft)
     write(work/'inspect_report.json',data)
     print('Template:',tpl,' Draft:',old,' Required:',data['required_contract_keys'])
-    for x in sources: print(x['file'],x.get('text_file',x.get('read_error')),'sparse:',x.get('sparse_pages'))
+    for x in sources: print(x['file'],x.get('text_file',x.get('read_error')),x.get('text_status',''),'sparse:',x.get('sparse_pages'),'columns:',x.get('layout_file','-'),x.get('layout_pages',[]))
     if not info or not info['valid']:
         print('[WARN] Check target template and case paths:',decks,(info or {}).get('error'))
         return
     print('Canvas pt:',info['width_pt'],info['height_pt'],' Themes:',info['themes'][:3])
+    for role,items in info['recommendations'].items():
+        if items: print(role,[(x['master_index'],x['layout_index'],x['sample'],x['ph_idx']) for x in items[:3]],'(M,L,sample,idx)')
     for s in info['slides'][:9]:
         print(f"sample={s['index']} {s['layout']} master/layout={s['master_index']}/{s['layout_index']}",
               'hidden' if s['hidden'] else '', 'notes:',bool(s['notes']))
+        print(' auto:',{k:v for k,v in s['sample_hints'].items() if k!='reserved'})
         for r in s['shapes'][:28]:
             if 'parent_group' in r: continue
             print(' id',r['shape_id'],'ph',r.get('ph_idx','-'),r['box'],r['name'],r.get('pt',''),r.get('text','')[:45])
@@ -372,8 +429,12 @@ def audit_cmd(folder,work,case,out,sync,review=False):
             if isinstance(rows,list) and all(isinstance(x,dict) and str(x.get('slide')).isdigit() for x in rows):
                 missing = visible-{int(x['slide']) for x in rows}
                 if missing: warnings.append(f'{key} 未逐页覆盖 {sorted(missing)}，核对分组或隐藏页编号')
+        try:
+            warnings.extend(audit_sources(folder,r.get('evidence_map'),info))
+        except Exception as exc: warnings.append('来源定位未完成 '+str(exc)[:100])
         if old:
             original = inspect_pptx(old)
+            warnings.extend(migration_review(r.get("migration"),original))
             for key,label in [('chart','图表'),('table','表格'),('media','图片')]:
                 def used(doc):
                     return [s['index'] for s in doc['slides'] if not s['hidden'] and

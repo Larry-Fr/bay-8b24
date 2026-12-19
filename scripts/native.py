@@ -49,54 +49,170 @@ def _copy(node, old, new, chart=False):
             el.set(key, target)
     return node
 
+def furniture(slides, width, height):
+    """Classify top-level objects per sample. Never transfer an ID between samples."""
+    from collections import Counter
+    import re
+    def label(sh):
+        return ' '.join(t.strip() for t in sh._element.xpath('.//a:t/text()') if t.strip())
+    counts = Counter(t for s in slides for t in set(label(o) for o in s.shapes if not o.is_placeholder))
+    result = []
+    for i,s in enumerate(slides,1):
+        fixed, folios, review, reserved = [], [], [], []
+        for sh in s.shapes:
+            name, txt, box = sh.name.casefold(), label(sh), frame(sh)
+            kind = sh.placeholder_format.type.name if sh.is_placeholder else ''
+            if kind in ('TITLE','CENTER_TITLE','SUBTITLE','FOOTER','SLIDE_NUMBER','DATE','HEADER'):
+                reserved.append(box)
+            if kind and kind not in ('SLIDE_NUMBER','FOOTER','HEADER'): continue
+            if None in box or sh.has_chart or sh.has_table or sh._element.xpath('.//c:chart|.//a:tbl'):
+                review.append(sh.shape_id)
+                continue
+            x,y,w,h = box
+            edge = y+h <= height*.18 or y >= height*.81
+            side = w <= width*.18 and (x <= width*.05 or x+w >= width*.95)
+            dynamic = sh._element.xpath('.//a:fld[@type="slidenum"]')
+            is_num = (txt.isdecimal() and len(txt)<=3 and edge and w<=width*.2 and
+                      (int(txt)==i or re.search(r'folio|sequence|page|页码',name)))
+            mark = re.search(r'logo|brand|monogram|imprint|ribbon|accent|separator|rule|spine|band|marker|lead|页脚|标识|徽标|导航',name)
+            prompt = re.search(r'example|sample|placeholder|replace|示例|样例|替换|请填|点击添加',txt,re.I)
+            if dynamic or kind=='SLIDE_NUMBER' or is_num:
+                if not dynamic and txt.isdecimal() and sh.has_text_frame: folios.append(sh.shape_id)
+            elif txt:
+                if prompt or not (edge and (counts[txt]>1 or kind in ('FOOTER','HEADER') or mark)):
+                    review.append(sh.shape_id)
+                    continue
+            elif not (side or (mark and (edge or min(w,h) <= min(width,height)*.05)) or
+                      (edge and (min(w,h)<=height*.02 or (w<width*.15 and h<height*.12)))):
+                review.append(sh.shape_id)
+                continue
+            fixed.append(sh.shape_id)
+            if not kind: reserved.append(box)
+        result.append(dict(keep=fixed,folios=folios,review=review,reserved=reserved))
+    return result
+
+ROLES = {'title':('TITLE','CENTER_TITLE'), 'subtitle':('SUBTITLE',),
+         'body':('BODY','OBJECT','VERTICAL_BODY'), 'figure':('PICTURE','OBJECT'),
+         'table':('TABLE','OBJECT'), 'chart':('CHART','OBJECT')}
+
+def usable(box):
+    return None not in box and min(box[2:])>0
+
+def free_box(boxes, occupied, gap=5):
+    """Largest available rectangle inside a real slot, after subtracting used regions."""
+    for a,b,c,d in occupied:
+        pieces=[]
+        for x,y,w,h in boxes:
+            if a>=x+w or b>=y+h or a+c<=x or b+d<=y:
+                pieces.append((x,y,w,h))
+                continue
+            options=[(x,y,w,b-y-gap),(x,b+d+gap,w,y+h-b-d-gap),
+                     (x,y,a-x-gap,h),(a+c+gap,y,x+w-a-c-gap,h)]
+            pieces.extend(r for r in options if min(r[2:])>0)
+        boxes=sorted(set(pieces),key=lambda r:r[2]*r[3],reverse=True)[:32]
+    return max(boxes,key=lambda r:r[2]*r[3],default=None)
+
 class Book:
-    """Open a real template. Select fixed slide-level art explicitly by shape_id."""
+    """Create a new deck on real template relationships. Use Presentation for local edits."""
     def __init__(self, template):
         self.prs = Presentation(str(template))
         self.samples = list(self.prs.slides)
+        self.review, self._regions = [], {}
         ids = self.prs.slides._sldIdLst
         for item in list(ids):
             self.prs.part.drop_rel(item.rId)
             ids.remove(item)
 
-    def page(self, sample, keep=()):
-        """Reproduce a 1-based sample on its own layout, clearing all text placeholders."""
-        if not 1 <= sample <= len(self.samples):
-            raise IndexError('sample is a 1-based slide number')
+    def page(self, sample, keep=None, auto=False, number=None):
+        """Copy a 1-based sample. Explicit keep replaces inference, including keep=[]."""
+        if not 1 <= sample <= len(self.samples): raise IndexError('sample is a 1-based slide number')
         old = self.samples[sample-1]
+        hints = furniture(self.samples,self.prs.slide_width.pt,self.prs.slide_height.pt)[sample-1] if auto else {}
+        infer = auto and keep is None
+        keep = set(hints.get('keep',[]) if infer else keep or [])
+        if infer and hints['review']: self.review.append(f"sample {sample}: inspect skipped ids {hints['review']}")
         new = self.prs.slides.add_slide(old.slide_layout)
         tree = new.shapes._spTree
-        # Keep the layout's complete placeholder inventory.  Older versions
-        # removed every shape and copied only text placeholders, which dropped
-        # empty picture/table/object slots from occupied sample slides.  Those
-        # slots are part of the real template and are needed for later edits.
-        for sp in list(new.shapes):
-            if not sp.is_placeholder:
-                tree.remove(sp._element)
-        if 'showMasterSp' in old._element.attrib:
-            new._element.set('showMasterSp', old._element.get('showMasterSp'))
+        if 'showMasterSp' in old._element.attrib: new._element.set('showMasterSp',old._element.get('showMasterSp'))
         bg = old._element.cSld.find(qn('p:bg'))
-        if bg is not None:
-            new._element.cSld.insert(0, _copy(bg, old, new))
-        for sp in old.shapes:
-            if sp.is_placeholder and (sp.has_text_frame or sp.shape_id in keep):
-                # Replace the inherited slot only when the sample has a
-                # text placeholder or the caller explicitly asks to carry its
-                # sample content.  Otherwise the empty layout slot remains.
-                try:
-                    target = next(p for p in new.placeholders
-                                  if p.placeholder_format.idx == sp.placeholder_format.idx)
-                    tree.remove(target._element)
-                except StopIteration:
-                    pass
-                el = _copy(sp._element, old, new)
-                tree.insert_element_before(el, 'p:extLst')
-            elif sp.shape_id in keep:
-                tree.insert_element_before(_copy(sp._element, old, new), 'p:extLst')
-        for ph in new.placeholders:
-            if ph.has_text_frame:
-                put(ph, '')
+        if bg is not None: new._element.cSld.insert(0,_copy(bg,old,new))
+        # Rebuild the sample stacking order. Only fresh inherited slots may need new IDs.
+        slots = {p.placeholder_format.idx:p for p in new.placeholders}
+        for p in list(new.shapes): tree.remove(p._element)
+        inherited = []
+        for sh in old.shapes:
+            ph = sh.is_placeholder
+            idx = sh.placeholder_format.idx if ph else None
+            slot = slots.pop(idx,None)
+            if (ph and sh.has_text_frame) or sh.shape_id in keep:
+                try: el = _copy(sh._element,old,new,sh.has_chart)
+                except (KeyError,ValueError,AttributeError) as exc:
+                    if not infer: raise
+                    self.review.append(f'sample {sample} id {sh.shape_id}: {exc}')
+                    if slot is not None: slots[idx]=slot
+                    continue
+                tree.insert_element_before(el,'p:extLst')
+                if ph and sh.has_text_frame and sh.shape_id not in keep: put(new.shapes._shape_factory(el),'')
+            elif slot is not None:
+                inherited.append(slot)
+                tree.insert_element_before(slot._element,'p:extLst')
+        for slot in slots.values():
+            inherited.append(slot)
+            tree.insert_element_before(slot._element,'p:extLst')
+        reserved = {int(v) for v in old._element.xpath('.//p:cNvPr/@id')}
+        for p in inherited:
+            if p.shape_id in reserved:
+                n=max(reserved)+1
+                p._element.xpath('.//p:cNvPr')[0].set('id',str(n))
+            reserved.add(p.shape_id)
+        if auto:
+            if number is None: number=sum(s._element.get('show') not in ('0','false','off') for s in self.prs.slides)
+            for i in keep.intersection(hints['folios']):
+                target=by_id(new,i)
+                put(target,str(number).zfill(len(target.text.strip())) if target.text.strip().startswith('0') else str(number))
+        self._regions[new.part]=[frame(p) for p in new.placeholders if p.placeholder_format.type.name in
+                                 ('BODY','OBJECT','PICTURE','CHART','TABLE','VERTICAL_BODY') and usable(frame(p))]
         return new
+
+    def slot(self, slide, role):
+        """Prefer a matching, unfilled native placeholder. Return None if none exists."""
+        types=ROLES[{'picture':'figure','image':'figure','text':'body'}.get(role,role)]
+        choices=[p for p in slide.placeholders if p.placeholder_format.type.name in types and
+                 p.has_text_frame and not p.text.strip() and usable(frame(p))]
+        if not choices: self.review.append(f'{slide.slide_layout.name}: no empty {role} slot, use region or a different layout')
+        return min(choices,key=lambda p:(types.index(p.placeholder_format.type.name),-p.width*p.height,p.left),default=None)
+
+    def region(self, slide, role='figure'):
+        """Use unoccupied template space. Never return a zero-size box or overlap an existing claim."""
+        if role in ('title','subtitle'): return frame(self.slot(slide,role))
+        dims=self._regions.get(slide.part) or [frame(p) for p in slide.placeholders if
+            p.placeholder_format.type.name in ('BODY','OBJECT','PICTURE','CHART','TABLE') and usable(frame(p))]
+        used=[frame(s) for s in slide.shapes if usable(frame(s)) and
+              (not s.is_placeholder or not s.has_text_frame or s.text.strip() or s.placeholder_format.type.name in ROLES['title'])]
+        if not dims:
+            w,h=self.prs.slide_width.pt,self.prs.slide_height.pt
+            dims=[(.06*w,.16*h,.88*w,.72*h)]
+            self.review.append('No content bounds. Verify inferred margins and master art.')
+        prior=len(self.review)
+        slot=self.slot(slide,role)
+        if slot is None: del self.review[prior:]
+        box=free_box([frame(slot)],used) if slot is not None else None
+        box=box or free_box(dims,used)
+        if not box: raise ValueError('No free region. Shorten or resize a text box, or change layout.')
+        return box
+
+    @staticmethod
+    def capacity(shape,size=24):
+        """Estimate wrapped lines, without changing the text or size."""
+        from math import ceil
+        from unicodedata import east_asian_width
+        tf=shape.text_frame
+        w=max(1,shape.width.pt-tf.margin_left.pt-tf.margin_right.pt)
+        h=max(1,shape.height.pt-tf.margin_top.pt-tf.margin_bottom.pt)
+        lines=sum(max(1,ceil(sum(1 if east_asian_width(c) in 'WF' else .54 for c in line)*size/w))
+                  for line in shape.text.replace('\v','\n').split('\n'))
+        limit=int(h/(size*1.2))
+        return dict(review=lines>limit,lines=lines,max_lines=limit)
 
 def by_id(slide, shape_id):
     return next(s for s in slide.shapes if s.shape_id == shape_id)
