@@ -66,15 +66,29 @@ class Book:
         old = self.samples[sample-1]
         new = self.prs.slides.add_slide(old.slide_layout)
         tree = new.shapes._spTree
+        # Keep the layout's complete placeholder inventory.  Older versions
+        # removed every shape and copied only text placeholders, which dropped
+        # empty picture/table/object slots from occupied sample slides.  Those
+        # slots are part of the real template and are needed for later edits.
         for sp in list(new.shapes):
-            tree.remove(sp._element)
+            if not sp.is_placeholder:
+                tree.remove(sp._element)
         if 'showMasterSp' in old._element.attrib:
             new._element.set('showMasterSp', old._element.get('showMasterSp'))
         bg = old._element.cSld.find(qn('p:bg'))
         if bg is not None:
             new._element.cSld.insert(0, _copy(bg, old, new))
         for sp in old.shapes:
-            if sp.is_placeholder and sp.has_text_frame:
+            if sp.is_placeholder and (sp.has_text_frame or sp.shape_id in keep):
+                # Replace the inherited slot only when the sample has a
+                # text placeholder or the caller explicitly asks to carry its
+                # sample content.  Otherwise the empty layout slot remains.
+                try:
+                    target = next(p for p in new.placeholders
+                                  if p.placeholder_format.idx == sp.placeholder_format.idx)
+                    tree.remove(target._element)
+                except StopIteration:
+                    pass
                 el = _copy(sp._element, old, new)
                 tree.insert_element_before(el, 'p:extLst')
             elif sp.shape_id in keep:
