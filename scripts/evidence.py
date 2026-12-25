@@ -164,3 +164,47 @@ def migration_review(records,draft):
             seen.update(int(i) for i in (old if isinstance(old,list) else [old]) if str(i).isdigit())
     missing=[s['index'] for s in draft.get('slides',[]) if s['index'] not in seen]
     return [f'旧稿 {missing} 未定位处置理由，含隐藏页，请核对迁移记录'] if missing else []
+
+def contract(case):
+    return next((case[k] for k in ('output_contract','result_schema','expected_output','contract')
+                 if isinstance(case.get(k),(list,dict))), {})
+
+def extract_contract_keys(case):
+    schema = contract(case)
+    if isinstance(schema,dict) and ('properties' in schema or isinstance(schema.get('required'), list)):
+        return list(schema.get('required') or [])
+    if isinstance(schema,dict):
+        schema = schema.get('fields', [k for k in schema if k not in ('type','description','version')])
+    return [f['name'] if isinstance(f,dict) else f for f in schema
+            if isinstance(f,str) or isinstance(f,dict) and f.get('name') and f.get('required',True)]
+
+def validate(case,r,errors,warnings):
+    schema = contract(case)
+    spec = schema if isinstance(schema,dict) else {}
+    closed = spec.get('additionalProperties') is False
+    required = set(extract_contract_keys(case))|{'case_id'}
+    if not closed:
+        required.update(('status','sources','change_records','uncertainty'))
+        if r.get('status')=='partial': required.add('limits')
+    else:
+        extra = set(r)-set(spec.get('properties',{}))-set(spec.get('required',[]))
+        if extra and 'patternProperties' not in spec: errors.append('封闭契约多余键 '+str(sorted(extra)))
+    if required-set(r): errors.append('缺少必填键 '+', '.join(sorted(required-set(r))))
+    if case.get('case_id') is not None and r.get('case_id')!=case['case_id']: errors.append('case_id 不符')
+    status = spec.get('properties',{}).get('status',{})
+    if isinstance(status,dict) and status.get('enum') and r.get('status') not in status['enum']: errors.append('status 不在契约枚举')
+    if 'status' in r and (not isinstance(r['status'],str) or not r['status'].strip()): errors.append('status 为空或非法')
+    if not closed:
+        for k in ('evidence_map','template','rendering','deck'):
+            if k not in r: warnings.append('核查对应信息是否使用案例别名: '+k)
+
+def sync_allowed(case,result):
+    """Avoid inserting generic keys into a closed or task-specific rendering schema."""
+    if not isinstance(result.get('rendering',{}),dict): return False
+    schema = contract(case)
+    if not isinstance(schema,dict): return True
+    fields = schema.get('properties',{})
+    if schema.get('additionalProperties') is False and 'rendering' not in fields: return False
+    rr = fields.get('rendering',{})
+    return rr is True or (isinstance(rr,dict) and rr.get('type','object')=='object'
+           and not any(k in rr for k in ('oneOf','anyOf','allOf','$ref','properties','additionalProperties')))

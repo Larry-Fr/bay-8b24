@@ -8,6 +8,7 @@ from io import BytesIO
 from math import isclose
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
+from native import ROLES, frame, usable
 
 def workbook_check(chart):
     """Compare labels and values of simple one-sheet category charts to their workbook."""
@@ -204,4 +205,87 @@ def render(deck, stage, count, sample=False):
     for p in images:
         with Image.open(p) as im: im.verify()
     return pdf,images,pages
+
+def layout_key(l):
+    return [(p['idx'],p['type'],*(p[k] for k in ('left_pt','top_pt','width_pt','height_pt')))
+            for p in l['placeholders']]
+
+def theme(master):
+    part = next((r.target_part for r in master.part.rels.values() if r.reltype.endswith('/theme')),None)
+    if part is None: return {}
+    root = ET.fromstring(part.blob)
+    palette = {n.tag.split('}')[-1]:n[0].get('lastClr',n[0].get('val')) for n in root.find('.//{*}clrScheme') if len(n)}
+    fonts = {}
+    for family in ('majorFont','minorFont'):
+        for f in root.findall('.//{*}'+family+'/*'):
+            script = f.get('script',f.tag.split('}')[-1])
+            if script in ('Hans','Hant','latin','ea') and f.get('typeface'):
+                fonts[family+'.'+script] = f.get('typeface')
+    return {'colors':palette,'fonts':fonts}
+
+def recommendations(info):
+    """Rank real slots within each master, without conflating layouts with identical names."""
+    result={k:[] for k in ('cover','body','compare','figure','chart','conclusion')}
+    for l in info['layouts']:
+        sample=next((s for s in info['slides'] if not s['hidden'] and
+                     (s['master_index'],s['layout_index'])==(l['master_index'],l['index'])),None)
+        boxes={s['ph_idx']:s['box'] for s in sample['shapes'] if 'ph_idx' in s} if sample else {}
+        ph=l['placeholders']
+        types=[p['type'] for p in ph]
+        title=any(t in ROLES['title'] for t in types)
+        body=[p for p in ph if p['type'] in ROLES['body']]
+        def box(p): return boxes.get(p['idx'],[p[k+'_pt'] for k in ('left','top','width','height')])
+        def area(p):
+            b=box(p)
+            return b[2]*b[3] if usable(b) else 0
+        body.sort(key=area,reverse=True)
+        cover='CENTER_TITLE' in types or 'SUBTITLE' in types or (title and not body and 'CHART' not in types)
+        for role in result:
+            choices=[p for p in ph if p['type'] in ROLES.get(role,ROLES['body']) and area(p)]
+            bonus=0
+            if role=='cover':
+                if not cover: continue
+                choices=[p for p in ph if p['type'] in ROLES['title']]
+                bonus=2 if 'SUBTITLE' in types else 1
+            elif role=='compare':
+                if len(body)<2 or area(body[1])<.4*area(body[0]): continue
+                choices=body
+            elif role=='figure' and not choices: choices=body
+            elif role=='conclusion' and not choices and cover:
+                choices=[p for p in ph if p['type'] in ROLES['title']]
+            if not choices: continue
+            p=max(choices,key=lambda p:(p['type']==role.upper(),area(p)))
+            bonus+=3*int(p['type'] in ('CHART','PICTURE'))+int(bool(sample))
+            score=bonus+area(p)/(info['width_pt']*info['height_pt'])
+            result[role].append(dict(master_index=l['master_index'],layout_index=l['index'],name=l['name'],
+                sample=sample['index'] if sample else None,ph_idx=p['idx'],type=p['type'],box=box(p),score=round(score,3)))
+    for rows in result.values(): rows.sort(key=lambda x:-x['score'])
+    return result
+
+def shape_row(sh):
+    row = dict(shape_id=sh.shape_id,name=sh.name,box=frame(sh))
+    if sh.is_placeholder: row.update(ph_idx=sh.placeholder_format.idx,ph_type=sh.placeholder_format.type.name)
+    if sh.has_text_frame:
+        row['text'] = sh.text
+        style = sh._element.xpath('.//a:rPr|.//a:defRPr')
+        if style:
+            f = style[0]
+            if f.get('sz'): row['pt'] = int(f.get('sz'))/100
+            row.update({k:v[0].get('typeface') for k in ('latin','ea') if (v:=f.xpath('a:'+k))})
+    if sh.has_table:
+        row['table'] = [[c.text for c in tr.cells] for tr in sh.table.rows]
+        merges=[]
+        for i,tr in enumerate(sh.table.rows):
+            for j,c in enumerate(tr.cells):
+                if getattr(c,'is_merge_origin',False) or getattr(c,'is_spanned',False):
+                    merges.append(dict(row=i,col=j,origin=c.is_merge_origin,spanned=c.is_spanned,rows=c.span_height,cols=c.span_width))
+        if merges: row['merges']=merges
+    if sh.has_chart:
+        try:
+            row['workbook'] = workbook_check(sh.chart)
+            row['chart'] = [dict(name=s.name,values=list(s.values)) for s in sh.chart.series]
+            row['categories'] = [str(c.label) for c in sh.chart.plots[0].categories]
+        except (AttributeError,KeyError,TypeError,ValueError,NotImplementedError):
+            row['chart_review'] = 'Check the native chart and its workbook'
+    return row
 

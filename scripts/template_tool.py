@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import argparse, hashlib, json, re, shutil, tempfile
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE as Shape
 from native import frame, furniture, usable, ROLES, free_box
-from proof import compare, evidence_page, export_info, pdf_pages, render, sheet, workbook_check
-from evidence import supplement, audit_sources, migration_review
+from proof import (
+    compare, evidence_page, export_info, layout_key, pdf_pages,
+    recommendations, render, shape_row, sheet, theme, workbook_check,
+)
+from evidence import (
+    audit_sources, contract, extract_contract_keys, migration_review,
+    supplement, sync_allowed, validate,
+)
 
 def read(p):
     return json.loads(p.read_text(encoding='utf-8-sig'))
@@ -22,19 +27,6 @@ def write(p, obj):
 
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
-
-def contract(case):
-    return next((case[k] for k in ('output_contract','result_schema','expected_output','contract')
-                 if isinstance(case.get(k),(list,dict))), {})
-
-def extract_contract_keys(case):
-    schema = contract(case)
-    if isinstance(schema,dict) and ('properties' in schema or isinstance(schema.get('required'), list)):
-        return list(schema.get('required') or [])
-    if isinstance(schema,dict):
-        schema = schema.get('fields', [k for k in schema if k not in ('type','description','version')])
-    return [f['name'] if isinstance(f,dict) else f for f in schema
-            if isinstance(f,str) or isinstance(f,dict) and f.get('name') and f.get('required',True)]
 
 def role_files(folder, case):
     decks = sorted(x for x in folder.rglob('*') if x.suffix.lower()=='.pptx' and not x.name.startswith(('~$','.')))
@@ -59,89 +51,6 @@ def role_files(folder, case):
     if not t and len(set(decks)-{d})==1: t = next(x for x in decks if x!=d)
     if not d and t and len(decks)==2: d = next(x for x in decks if x!=t)
     return t, d, [x.relative_to(folder).as_posix() for x in decks]
-
-def layout_key(l):
-    return [(p['idx'],p['type'],*(p[k] for k in ('left_pt','top_pt','width_pt','height_pt')))
-            for p in l['placeholders']]
-
-def theme(master):
-    part = next((r.target_part for r in master.part.rels.values() if r.reltype.endswith('/theme')),None)
-    if part is None: return {}
-    root = ET.fromstring(part.blob)
-    palette = {n.tag.split('}')[-1]:n[0].get('lastClr',n[0].get('val')) for n in root.find('.//{*}clrScheme') if len(n)}
-    fonts = {}
-    for family in ('majorFont','minorFont'):
-        for f in root.findall('.//{*}'+family+'/*'):
-            script = f.get('script',f.tag.split('}')[-1])
-            if script in ('Hans','Hant','latin','ea') and f.get('typeface'):
-                fonts[family+'.'+script] = f.get('typeface')
-    return {'colors':palette,'fonts':fonts}
-
-def recommendations(info):
-    """Rank real slots within each master, without conflating layouts with identical names."""
-    result={k:[] for k in ('cover','body','compare','figure','chart','conclusion')}
-    for l in info['layouts']:
-        sample=next((s for s in info['slides'] if not s['hidden'] and
-                     (s['master_index'],s['layout_index'])==(l['master_index'],l['index'])),None)
-        boxes={s['ph_idx']:s['box'] for s in sample['shapes'] if 'ph_idx' in s} if sample else {}
-        ph=l['placeholders']
-        types=[p['type'] for p in ph]
-        title=any(t in ROLES['title'] for t in types)
-        body=[p for p in ph if p['type'] in ROLES['body']]
-        def box(p): return boxes.get(p['idx'],[p[k+'_pt'] for k in ('left','top','width','height')])
-        def area(p):
-            b=box(p)
-            return b[2]*b[3] if usable(b) else 0
-        body.sort(key=area,reverse=True)
-        cover='CENTER_TITLE' in types or 'SUBTITLE' in types or (title and not body and 'CHART' not in types)
-        for role in result:
-            choices=[p for p in ph if p['type'] in ROLES.get(role,ROLES['body']) and area(p)]
-            bonus=0
-            if role=='cover':
-                if not cover: continue
-                choices=[p for p in ph if p['type'] in ROLES['title']]
-                bonus=2 if 'SUBTITLE' in types else 1
-            elif role=='compare':
-                if len(body)<2 or area(body[1])<.4*area(body[0]): continue
-                choices=body
-            elif role=='figure' and not choices: choices=body
-            elif role=='conclusion' and not choices and cover:
-                choices=[p for p in ph if p['type'] in ROLES['title']]
-            if not choices: continue
-            p=max(choices,key=lambda p:(p['type']==role.upper(),area(p)))
-            bonus+=3*int(p['type'] in ('CHART','PICTURE'))+int(bool(sample))
-            score=bonus+area(p)/(info['width_pt']*info['height_pt'])
-            result[role].append(dict(master_index=l['master_index'],layout_index=l['index'],name=l['name'],
-                sample=sample['index'] if sample else None,ph_idx=p['idx'],type=p['type'],box=box(p),score=round(score,3)))
-    for rows in result.values(): rows.sort(key=lambda x:-x['score'])
-    return result
-
-def shape_row(sh):
-    row = dict(shape_id=sh.shape_id,name=sh.name,box=frame(sh))
-    if sh.is_placeholder: row.update(ph_idx=sh.placeholder_format.idx,ph_type=sh.placeholder_format.type.name)
-    if sh.has_text_frame:
-        row['text'] = sh.text
-        style = sh._element.xpath('.//a:rPr|.//a:defRPr')
-        if style:
-            f = style[0]
-            if f.get('sz'): row['pt'] = int(f.get('sz'))/100
-            row.update({k:v[0].get('typeface') for k in ('latin','ea') if (v:=f.xpath('a:'+k))})
-    if sh.has_table:
-        row['table'] = [[c.text for c in tr.cells] for tr in sh.table.rows]
-        merges=[]
-        for i,tr in enumerate(sh.table.rows):
-            for j,c in enumerate(tr.cells):
-                if getattr(c,'is_merge_origin',False) or getattr(c,'is_spanned',False):
-                    merges.append(dict(row=i,col=j,origin=c.is_merge_origin,spanned=c.is_spanned,rows=c.span_height,cols=c.span_width))
-        if merges: row['merges']=merges
-    if sh.has_chart:
-        try:
-            row['workbook'] = workbook_check(sh.chart)
-            row['chart'] = [dict(name=s.name,values=list(s.values)) for s in sh.chart.series]
-            row['categories'] = [str(c.label) for c in sh.chart.plots[0].categories]
-        except (AttributeError,KeyError,TypeError,ValueError,NotImplementedError):
-            row['chart_review'] = 'Check the native chart and its workbook'
-    return row
 
 def inspect_pptx(path, assets=None):
     out = dict(path=str(path),valid=False,masters=[],themes=[],layouts=[],slides=[],fonts=[],distortions=[])
@@ -339,37 +248,6 @@ def check_slides(info,template,case,errors,warnings):
                 warnings.append(f"p{s['index']} {x['name']} 图表缓存与工作簿{'标签或数值不符' if x['workbook']=='mismatch' else '需人工核对'}")
         if any('unreadable_picture' in x for x in s['shapes']): warnings.append(f"p{s['index']} 存在未解析图片")
         if any('missing_image' in x for x in s['shapes']): errors.append(f"p{s['index']} 内嵌图片关系已断开")
-
-def validate(case,r,errors,warnings):
-    schema = contract(case)
-    spec = schema if isinstance(schema,dict) else {}
-    closed = spec.get('additionalProperties') is False
-    required = set(extract_contract_keys(case))|{'case_id'}
-    if not closed:
-        required.update(('status','sources','change_records','uncertainty'))
-        if r.get('status')=='partial': required.add('limits')
-    else:
-        extra = set(r)-set(spec.get('properties',{}))-set(spec.get('required',[]))
-        if extra and 'patternProperties' not in spec: errors.append('封闭契约多余键 '+str(sorted(extra)))
-    if required-set(r): errors.append('缺少必填键 '+', '.join(sorted(required-set(r))))
-    if case.get('case_id') is not None and r.get('case_id')!=case['case_id']: errors.append('case_id 不符')
-    status = spec.get('properties',{}).get('status',{})
-    if isinstance(status,dict) and status.get('enum') and r.get('status') not in status['enum']: errors.append('status 不在契约枚举')
-    if 'status' in r and (not isinstance(r['status'],str) or not r['status'].strip()): errors.append('status 为空或非法')
-    if not closed:
-        for k in ('evidence_map','template','rendering','deck'):
-            if k not in r: warnings.append('核查对应信息是否使用案例别名: '+k)
-
-def sync_allowed(case,result):
-    """Avoid inserting generic keys into a closed or task-specific rendering schema."""
-    if not isinstance(result.get('rendering',{}),dict): return False
-    schema = contract(case)
-    if not isinstance(schema,dict): return True
-    fields = schema.get('properties',{})
-    if schema.get('additionalProperties') is False and 'rendering' not in fields: return False
-    rr = fields.get('rendering',{})
-    return rr is True or (isinstance(rr,dict) and rr.get('type','object')=='object'
-           and not any(k in rr for k in ('oneOf','anyOf','allOf','$ref','properties','additionalProperties')))
 
 def publish(path, pdf, images, names, target, work, info, texts, warnings):
     # Atomically replace individual outputs only after ALL staged pages have been verified.
