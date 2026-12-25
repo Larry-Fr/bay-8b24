@@ -64,3 +64,4 @@ python3 -B "$S/cli.py" audit --input /input --work /app/work --output /app/outpu
   2. **图件与数据**：图号/分图标记/坐标轴/单位/负号/图例与原生工作簿、正文及讲稿完全同指，无拉伸或裁切。
   3. **事实边界**：严分“原文未报告”“无法读清”与“实测结果”；不得把相关性说成因果、把百分点混作相对变化、或用口播夸大未报告数据。
 - **诚实收口**：无渲染器或修复后仍有限制时，保留真实可用产物，将 `status` 诚实置为 `partial` 并在 `uncertainty`/`limits` 说明，绝不伪造预览或分数。
+- **按需扩展文档与自检**：依赖安装与故障恢复见 [USAGE.md](USAGE.md)，契约/错误码/OOXML 规范全表见 [references/rules.md](references/rules.md)，离线自检与可复算基线对照运行 `python3 -B tests/selftest.py`。

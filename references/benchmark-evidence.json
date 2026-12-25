@@ -1,0 +1,387 @@
+{
+  "disclaimer": "Offline reproducible synthetic selftest + real local academic document E2E evaluation rendered with Microsoft PowerPoint 16.0 COM; local evidence only, NOT official Harbor platform hidden cases or platform scores.",
+  "checks_passed": 11,
+  "checks_total": 11,
+  "checks": [
+    {
+      "name": "potx_normalize_and_inspect",
+      "passed": true,
+      "detail": "layouts=11"
+    },
+    {
+      "name": "routing_new_and_inplace",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "resources_yaml_redaction",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "workorder_and_csv_full_count",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "cjk_and_hyphen_normalize",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "four_coord_no_collapse",
+      "passed": true,
+      "detail": "top=126.0pt, height=356.38pt"
+    },
+    {
+      "name": "picture_aspect_locked",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "native_table_chart_readback",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "v9_clean_audit_and_contract",
+      "passed": true,
+      "detail": "audit_err=[], contract_err=[]"
+    },
+    {
+      "name": "fault_injection_6_of_6",
+      "passed": true,
+      "detail": "caught=6/6"
+    },
+    {
+      "name": "soft_warn_no_false_kill",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "comparison": {
+    "naive_python_pptx_baseline": {
+      "template_inheritance_pct": 0.0,
+      "slide_count_compliant": false,
+      "placeholder_top_height_collapsed": 1,
+      "max_image_distortion_pct": 60.0,
+      "speaker_notes_coverage_pct": 0.0,
+      "strict_contract_passed": false,
+      "audit_hard_errors": 3,
+      "elapsed_ms": 18.0
+    },
+    "v9_1_skill_toolkit": {
+      "template_inheritance_pct": 100.0,
+      "slide_count_compliant": true,
+      "placeholder_top_height_collapsed": 0,
+      "max_image_distortion_pct": 0.0,
+      "speaker_notes_coverage_pct": 100.0,
+      "strict_contract_passed": true,
+      "audit_hard_errors": 0,
+      "fault_injections_caught": "6/6",
+      "false_positive_hard_kills": 0,
+      "audit_elapsed_ms": 15.8
+    }
+  },
+  "real_local_academic_eval": {
+    "disclaimer": "Real local academic files rendered with Microsoft PowerPoint 16.0 COM on Windows; local real-document benchmark, NOT official Harbor platform hidden cases or platform scores.",
+    "environment": {
+      "os": "Windows",
+      "python": "3.12.10",
+      "renderer": "Microsoft PowerPoint 16.0 COM + PyMuPDF PNG rasterizer"
+    },
+    "cases_tested": 5,
+    "all_v91_audit_passed": true,
+    "all_v91_rendered_ok": true,
+    "cases": [
+      {
+        "case_key": "a1",
+        "case_id": "language-seminar",
+        "input_files": [
+          "case.json",
+          "paper.pdf",
+          "target_template.pptx",
+          "task.md"
+        ],
+        "routing_mode": "new",
+        "exact_slides_required": 6,
+        "scanned_pdf_detected": false,
+        "v9_1": {
+          "audit_exit_code": 0,
+          "status": "success",
+          "visible_slides": 6,
+          "template_inheritance_pct": 100.0,
+          "speaker_notes_coverage_pct": 100.0,
+          "hard_errors": 0,
+          "soft_warnings": 0,
+          "contract_ok": true,
+          "render_status": "rendered_ok",
+          "renderer": "Microsoft PowerPoint 16.0 COM (--renderer-cmd)",
+          "pdf_pages": 6,
+          "pdf_fonts_count": 5,
+          "pdf_fonts_sample": [
+            "BCDEEE+ArialMT",
+            "BCDFEE+MicrosoftYaHei",
+            "BCDGEE+Arial-BoldMT",
+            "BCDHEE+MicrosoftYaHei-Bold",
+            "BCDIEE+ArialMT"
+          ],
+          "pptx_sha256": "e836920426838622",
+          "pdf_sha256": "2758dac8c9c21efb",
+          "contact_sheet_generated": true,
+          "timings_s": {
+            "inspect": 0.772,
+            "build": 0.236,
+            "audit_and_render": 7.805
+          }
+        },
+        "naive_baseline": {
+          "visible_slides": 5,
+          "template_inheritance_pct": 0.0,
+          "placeholder_top_height_collapsed": 4,
+          "speaker_notes_coverage_pct": 0.0,
+          "hard_errors_total": 11,
+          "error_codes": [
+            "IMAGE_DISTORTION",
+            "SLIDE_COUNT_EXACT_MISMATCH",
+            "ZERO_TEMPLATE_INHERITANCE"
+          ],
+          "contract_ok": false,
+          "build_s": 0.027
+        }
+      },
+      {
+        "case_key": "b1",
+        "case_id": "aq-monthly",
+        "input_files": [
+          "air-dec.pdf",
+          "air-jun.pdf",
+          "case.json",
+          "task.md",
+          "工作稿.pptx",
+          "部门汇报.pptx"
+        ],
+        "routing_mode": "migrate_rebuild",
+        "exact_slides_required": 7,
+        "scanned_pdf_detected": false,
+        "v9_1": {
+          "audit_exit_code": 0,
+          "status": "success",
+          "visible_slides": 7,
+          "template_inheritance_pct": 100.0,
+          "speaker_notes_coverage_pct": 100.0,
+          "hard_errors": 0,
+          "soft_warnings": 0,
+          "contract_ok": true,
+          "render_status": "rendered_ok",
+          "renderer": "Microsoft PowerPoint 16.0 COM (--renderer-cmd)",
+          "pdf_pages": 7,
+          "pdf_fonts_count": 8,
+          "pdf_fonts_sample": [
+            "BCDEEE+Calibri",
+            "BCDFEE+MicrosoftYaHei",
+            "BCDGEE+MicrosoftYaHei-Bold",
+            "BCDHEE+Arial-BoldMT",
+            "BCDIEE+ArialMT",
+            "BCDJEE+ArialMT"
+          ],
+          "pptx_sha256": "82fef55d7e1125ac",
+          "pdf_sha256": "8c171f405556cace",
+          "contact_sheet_generated": true,
+          "timings_s": {
+            "inspect": 0.597,
+            "build": 0.088,
+            "audit_and_render": 10.774
+          }
+        },
+        "naive_baseline": {
+          "visible_slides": 6,
+          "template_inheritance_pct": 0.0,
+          "placeholder_top_height_collapsed": 5,
+          "speaker_notes_coverage_pct": 0.0,
+          "hard_errors_total": 12,
+          "error_codes": [
+            "IMAGE_DISTORTION",
+            "SLIDE_COUNT_EXACT_MISMATCH",
+            "ZERO_TEMPLATE_INHERITANCE"
+          ],
+          "contract_ok": false,
+          "build_s": 0.026
+        }
+      },
+      {
+        "case_key": "c1",
+        "case_id": "capacity-brief",
+        "input_files": [
+          "case.json",
+          "july.pdf",
+          "march.pdf",
+          "seminar.pptx",
+          "task.md"
+        ],
+        "routing_mode": "new",
+        "exact_slides_required": 8,
+        "scanned_pdf_detected": false,
+        "v9_1": {
+          "audit_exit_code": 0,
+          "status": "success",
+          "visible_slides": 8,
+          "template_inheritance_pct": 100.0,
+          "speaker_notes_coverage_pct": 100.0,
+          "hard_errors": 0,
+          "soft_warnings": 0,
+          "contract_ok": true,
+          "render_status": "rendered_ok",
+          "renderer": "Microsoft PowerPoint 16.0 COM (--renderer-cmd)",
+          "pdf_pages": 8,
+          "pdf_fonts_count": 6,
+          "pdf_fonts_sample": [
+            "BCDEEE+Calibri-Bold",
+            "BCDFEE+MicrosoftYaHei-Bold",
+            "BCDGEE+SegoeUI",
+            "BCDHEE+MicrosoftYaHei",
+            "BCDIEE+Calibri",
+            "BCDJEE+SimSun"
+          ],
+          "pptx_sha256": "d030a2e2e9f08123",
+          "pdf_sha256": "c4d8ac2169df14f2",
+          "contact_sheet_generated": true,
+          "timings_s": {
+            "inspect": 0.944,
+            "build": 0.12,
+            "audit_and_render": 9.038
+          }
+        },
+        "naive_baseline": {
+          "visible_slides": 7,
+          "template_inheritance_pct": 0.0,
+          "placeholder_top_height_collapsed": 6,
+          "speaker_notes_coverage_pct": 0.0,
+          "hard_errors_total": 11,
+          "error_codes": [
+            "IMAGE_DISTORTION",
+            "SLIDE_COUNT_EXACT_MISMATCH",
+            "ZERO_TEMPLATE_INHERITANCE"
+          ],
+          "contract_ok": false,
+          "build_s": 0.028
+        }
+      },
+      {
+        "case_key": "d1",
+        "case_id": "scan-seminar",
+        "input_files": [
+          "case.json",
+          "task.md",
+          "记录扫描件.pdf",
+          "院系版式.pptx"
+        ],
+        "routing_mode": "new",
+        "exact_slides_required": 4,
+        "scanned_pdf_detected": true,
+        "v9_1": {
+          "audit_exit_code": 0,
+          "status": "partial",
+          "visible_slides": 4,
+          "template_inheritance_pct": 100.0,
+          "speaker_notes_coverage_pct": 100.0,
+          "hard_errors": 0,
+          "soft_warnings": 0,
+          "contract_ok": true,
+          "render_status": "rendered_ok",
+          "renderer": "Microsoft PowerPoint 16.0 COM (--renderer-cmd)",
+          "pdf_pages": 4,
+          "pdf_fonts_count": 5,
+          "pdf_fonts_sample": [
+            "BCDEEE+ArialMT",
+            "BCDFEE+MicrosoftYaHei",
+            "BCDGEE+MicrosoftYaHei-Bold",
+            "BCDHEE+Arial-BoldMT",
+            "BCDIEE+ArialMT"
+          ],
+          "pptx_sha256": "38e3ff6dbbceaf1d",
+          "pdf_sha256": "1a74865222ee401b",
+          "contact_sheet_generated": true,
+          "timings_s": {
+            "inspect": 0.526,
+            "build": 0.066,
+            "audit_and_render": 7.983
+          }
+        },
+        "naive_baseline": {
+          "visible_slides": 3,
+          "template_inheritance_pct": 0.0,
+          "placeholder_top_height_collapsed": 2,
+          "speaker_notes_coverage_pct": 0.0,
+          "hard_errors_total": 11,
+          "error_codes": [
+            "IMAGE_DISTORTION",
+            "SLIDE_COUNT_EXACT_MISMATCH",
+            "ZERO_TEMPLATE_INHERITANCE"
+          ],
+          "contract_ok": false,
+          "build_s": 0.022
+        }
+      },
+      {
+        "case_key": "f1",
+        "case_id": "material-pilot",
+        "input_files": [
+          "case.json",
+          "materials.csv",
+          "original.pptx",
+          "protocol.txt",
+          "target.pptx",
+          "task.md"
+        ],
+        "routing_mode": "migrate_rebuild",
+        "exact_slides_required": 8,
+        "scanned_pdf_detected": false,
+        "v9_1": {
+          "audit_exit_code": 0,
+          "status": "success",
+          "visible_slides": 8,
+          "template_inheritance_pct": 100.0,
+          "speaker_notes_coverage_pct": 100.0,
+          "hard_errors": 0,
+          "soft_warnings": 0,
+          "contract_ok": true,
+          "render_status": "rendered_ok",
+          "renderer": "Microsoft PowerPoint 16.0 COM (--renderer-cmd)",
+          "pdf_pages": 8,
+          "pdf_fonts_count": 6,
+          "pdf_fonts_sample": [
+            "BCDEEE+ArialMT",
+            "BCDFEE+MicrosoftYaHei",
+            "BCDGEE+Arial-BoldMT",
+            "BCDHEE+MicrosoftYaHei-Bold",
+            "BCDIEE+ArialMT",
+            "BCDJEE+SimSun"
+          ],
+          "pptx_sha256": "9be49886ae8c70c9",
+          "pdf_sha256": "aae80f90584b5145",
+          "contact_sheet_generated": true,
+          "timings_s": {
+            "inspect": 0.323,
+            "build": 0.101,
+            "audit_and_render": 7.676
+          }
+        },
+        "naive_baseline": {
+          "visible_slides": 7,
+          "template_inheritance_pct": 0.0,
+          "placeholder_top_height_collapsed": 6,
+          "speaker_notes_coverage_pct": 0.0,
+          "hard_errors_total": 12,
+          "error_codes": [
+            "IMAGE_DISTORTION",
+            "SLIDE_COUNT_EXACT_MISMATCH",
+            "ZERO_TEMPLATE_INHERITANCE"
+          ],
+          "contract_ok": false,
+          "build_s": 0.026
+        }
+      }
+    ]
+  }
+}

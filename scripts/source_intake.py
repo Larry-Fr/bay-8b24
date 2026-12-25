@@ -75,7 +75,7 @@ def _parse_duration_seconds(obj: dict[str, Any], task_text: str) -> int | None:
     for k in ("duration_seconds", "budget_seconds", "talk_seconds", "time_limit_seconds"):
         if k in obj and _parse_int(obj[k]):
             return _parse_int(obj[k])
-    for k in ("duration_minutes", "talk_minutes", "duration_min", "duration"):
+    for k in ("duration_minutes", "talk_minutes", "duration_min", "time_minutes", "duration"):
         if k in obj:
             v = obj[k]
             if isinstance(v, (int, float)):
@@ -117,8 +117,9 @@ def parse_case_and_workorders(input_dir: Path) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     if isinstance(case, dict):
         merged.update(case)
-        if isinstance(case.get("constraints"), dict):
-            merged.update(case["constraints"])
+        for sub_k in ("constraints", "inputs"):
+            if isinstance(case.get(sub_k), dict):
+                merged.update(case[sub_k])
     for wo in workorders:
         if isinstance(wo["data"], dict):
             for k, v in wo["data"].items():
@@ -126,7 +127,7 @@ def parse_case_and_workorders(input_dir: Path) -> dict[str, Any]:
                     merged[k] = v
 
     mode, s_min, s_max = "unspecified", None, None
-    for k in ("exact_slides", "slide_count_exact", "target_slides", "slide_count", "slides_exact", "count"):
+    for k in ("exact_slides", "exact_visible_slides", "slide_count_exact", "target_slides", "slide_count", "slides_exact", "count"):
         if k in merged and _parse_int(merged[k]):
             n = _parse_int(merged[k])
             mode, s_min, s_max = "exact", n, n

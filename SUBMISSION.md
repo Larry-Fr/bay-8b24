@@ -1,4 +1,4 @@
-# 学术 PPT 模板与格式适配（`ppt-710fbc72`）— 参赛 Skill 说明（v9）
+# 学术 PPT 模板与格式适配（`ppt-710fbc72`）— 参赛 Skill 说明（v9.1）
 
 ## 一、好任务
 
@@ -11,25 +11,32 @@
 
 ## 二、好作品
 
-本作品 `academic-ppt-template-adapter`（v9）采用**低认知负荷外骨骼 + 全链路确定性 OOXML 工具链**架构，共 **9 个纯 UTF-8 文本文件**（总计 **103.5 KB / 2048 KB**，`SKILL.md` **66 行**，5 个 Python 模块均 **≤390 行**，无二进制、无硬编码密钥、无脆弱私有中间 DSL）：
+本作品 `academic-ppt-template-adapter`（v9.1）采用**低认知负荷外骨骼 + 全链路确定性 OOXML 工具链 + 可复算离线自检**架构，共 **13 个纯 UTF-8 文本文件**（`SKILL.md` **67 行**，6 个 Python 脚本均 **≤391 行**，无二进制、无硬编码密钥、无脆弱私有中间 DSL）：
 
-- `SKILL.md`（66 行）：触发边界、64 请求 / 900 秒四阶段预算纪律、三步执行流与视觉/语义三项必看清单。
-- `FORMAT.md`（76 行）：离线依赖说明、明确标注为虚构的最小完整示例、`output_contract` 递归规则与 `deck_kit.py` 接口速查。
-- `scripts/ooxml_inspect.py`（359 行，纯标准库）：`.potx`/`.potm` 无损转工作 `.pptx`、按 `<p:sldIdLst>` 真页序与隐藏页（`show="0"`）读取、母版/版式/主题规范化指纹、深浅极性与动态 `slidenum` 域探测、嵌入式图表工作簿直读，以及 `new` / `inplace` / `migrate_rebuild` 自动路由。
-- `scripts/source_intake.py`（390 行，纯标准库核心）：统一解析 `case.json`、`task.md`、外部工单与 `environment/resources.yaml`（脱敏提取渲染器命令模板）；PDF 线性 + 保列（`-layout`）双模提取与物理页标、`\f` 过滤防扫描件误杀、中英文图表号（`图 1/表 1`、`Fig. 1/Table S1`）索引、CSV 全量真实行数统计与 `crop-pdf` 精准裁图。
-- `scripts/deck_kit.py`（370 行）：封装全部 `python-pptx` 高频坑——四坐标原子修改（根治 `top=0, height=0`）、真实样页装饰/静态页码安全复用（避让动态页码域与受保护文字）、等比无裁切 `picture`（自动写 `descr` alt 文本）、深浅底自适应对比度原生 `table`、带内嵌工作簿原生 `chart`、`carry` 旧稿对象迁移、CJK+Latin 盒容估算 `capacity`、一键 `record`（讲稿+证据+变更）与空占位符自动清理。
-- `scripts/audit_render.py`（339 行）& `scripts/cli.py`（356 行）：独立重开 PPTX 对第 `1..N` 页同等严格审计；自动发现渲染器并原子导出 PDF/PNG 与 `contact.jpg`，校验 `pptx_sha256`/`pdf_sha256` 防陈旧预览；递归校验 JSON Schema 与异构契约，严格实行“致命硬伤才 `rc=1`，软提醒 `rc=0`”。
+- **主控与规则文档**：`SKILL.md`（67 行主控流与 64 请求 / 900 秒预算检查点）、`USAGE.md`（离线依赖、标准三步命令、自测与异常恢复）、`FORMAT.md`（最小示例与 `deck_kit.py` 接口速查）、`references/rules.md`（契约递归规则、状态降级矩阵、`ERROR/WARN` 错误码全表与 OOXML 避坑规范）。
+- **确定性核心工具链（`scripts/`）**：
+  - `ooxml_inspect.py`（359 行，纯标准库）：`.potx`/`.potm` 无损归一化、`<p:sldIdLst>` 真页序与隐藏页（`show="0"`）读取、深浅极性与动态 `slidenum` 域探测、嵌入式图表工作簿直读、`new`/`inplace`/`migrate_rebuild` 自动路由。
+  - `source_intake.py`（391 行，纯标准库核心）：统一解析 `case.json`（含嵌套 `constraints`/`inputs`、`exact_visible_slides`、`time_minutes`）、外部工单与 `environment/resources.yaml`（脱敏提取渲染器模板）；PDF 线性+保列（`-layout`）双模提取、`\f` 过滤防扫描件误杀、中英文图表号索引、CSV 全量真实行数统计与 `crop-pdf` 裁图。
+  - `deck_kit.py`（370 行）：四坐标原子写回（根治 `top=0, height=0` 塌缩）、安全样页装饰/静态页码复用（避让动态页码域与受保护文字）、等比无裁切 `picture`（写 `descr` alt）、深浅底自适应原生 `table`、带工作簿原生 `chart`、`carry` 旧稿迁移、盒容估算 `capacity`、一键 `record` 与空占位符清理。
+  - `audit_render.py`（339 行）& `cli.py`（356 行）：第 `1..N` 页同等审计、图表工作簿↔缓存及 `%` 误标物理单位核对、多级渲染器发现与原子 PDF/PNG/`contact.jpg` 导出、`pptx_sha256`/`pdf_sha256` 哈希防陈旧预览、递归 JSON Schema 契约校验（`rc=1` 仅拦硬伤、`rc=0` 输出软提醒）。
+- **独立自测与实测证据**：`tests/selftest.py`（287 行零依赖离线复跑）与 `references/benchmark-evidence.json`（完整收录 11 项离线自测 + 5 类本地真实学术档案 Microsoft PowerPoint 16.0 真渲染对照数据）。
 
-**适用边界与降级**：支持 `.pptx`/`.potx`/`.potm` 模板与 PDF/MD/TXT/CSV/XLSX 源材料，完全离线运行；环境缺 Office 渲染器或遇到无文本层纯扫描件且无可用 OCR 时，保留真实可编辑产物并将 `status` 诚实置为 `partial`，在 `uncertainty` 与 `limits` 如实说明。
+## 三、好效果（本地 5 类真实学术档案真渲染对照 + 离线自测）
 
-## 三、好效果（本地真实样本与对抗验证）
+> 声明：以下均为本地离线实跑与真渲染观测结果（**非平台官方隐藏案例，不虚构任何平台分数**；遵守提交包纯文本红线，二进制 PPTX/PDF/PNG 留存本地归档，纯文本核验数据与哈希记录在 `references/benchmark-evidence.json`）。
 
-> 声明：以下均为本地离线实测与自动化回归结果（非官方隐藏案例，不虚构任何平台分数，未实测平台无 Skill 基础 Agent 分差）。
+### 1. 5 类本地真实学术档案端到端对照（真渲染引擎：Microsoft PowerPoint 16.0 COM + PyMuPDF 栅格化，共 33 页）
 
-| 本地验证类别 | 实测样本与条件 | 观测结果 |
-| :--- | :--- | :--- |
-| **合规红线体检** | `check_submission.py` 扫描 `candidates/v9/submission/` | **PASS：0 FAIL、0 WARN**（9 文件、~103.5 KB、`SKILL.md` 66 行、5 脚本全部 AST 合法且 ≤390 行） |
-| **模板与工单探底** | `.potx` 转换、外部 `slide-workorder.json`、`resources.yaml` 脱敏、55 行 CSV、`\f\f` 纯扫描 PDF | 100% 准确识别 `exact=5`/`300s`/`row_count=55`/`scanned=true` 与 `new`/`inplace`/`migrate_rebuild` 三态路由，密钥零泄漏 |
-| **原生创作防坑** | 四坐标修改、等比插图、深浅底原生表、内嵌工作簿原生图、`carry` 迁移 | `top`/`height` 零塌缩、图像失真 `<0.1%`、重开 PPTX 原生表与图表工作簿完整可读 |
-| **对抗负例与防误杀** | 精确页数违约、零母版继承、图像拉伸 4:1、陈旧 `pptx_sha256`、封闭 Schema 越权键、`case_id` 类型错 vs 中文折行、英文断词连字符、图表单位 `%` 软告警 | **6/6 硬伤返回 `rc=1` 拦截**；中文折行与软提示全部 `rc=0` 零误杀 |
-| **本地真实档案端到端** | 本地真实英文学术 PDF+模板（`a1`）、中文多报告+旧稿迁模板（`b1`）、真实扫描件（`d1`）、含原生图表与 CSV 材料旧稿（`f1`） | 4 类真实案例全链路跑通 `inspect → crop-pdf / DeckBook → audit --sync`（8/8 自动化测试通过） |
+| 本地真实案例（输入材料与路由模式） | 朴素 `python-pptx` 基线（无 Skill） | 本作品 v9.1（真渲染 `audit --sync --review`） | 实测耗时（探底 / 生成 / 真渲染审计） |
+| :--- | :--- | :--- | :---: |
+| **`a1` `language-seminar`**（15 页英文双栏论文 PDF + 机构模板，`new`，精确 6 页） | 继承 `0%`、4 处占位符塌缩、图像拉伸、`0%` 备注、**11 项硬错** | 继承 **`100%`**、6/6 页真 PDF/PNG（5 种嵌字）、`100%` 备注、**0 硬错**、`pptx/pdf` 哈希绑定（`e8369204` / `2758dac8`） | `0.77s / 0.24s / 7.81s` |
+| **`b1` `aq-monthly`**（两期中文空气质量 PDF + 含错旧稿 → 部门模板，`migrate_rebuild`，精确 7 页） | 继承 `0%`、5 处塌缩、图像拉伸、**12 项硬错** | 继承 **`100%`**、7/7 页真 PDF/PNG（8 种嵌字）、旧稿全页迁移登记、**0 硬错**（`82fef55d` / `8c171f40`） | `0.60s / 0.09s / 10.77s` |
+| **`c1` `capacity-brief`**（两版可再生能源报告 PDF + 多色大学模板，`new`，精确 8 页） | 继承 `0%`、6 处塌缩、图像拉伸、**11 项硬错** | 继承 **`100%`**、8/8 页真 PDF/PNG（6 种嵌字）、含原生表+图表、**0 硬错**（`d030a2e2` / `c4d8ac21`） | `0.94s / 0.12s / 9.04s` |
+| **`d1` `scan-seminar`**（纯扫描无文本层 PDF + 院系模板，`new`，精确 4 页） | 继承 `0%`、2 处塌缩、未识别扫描盲区、**11 项硬错** | 自动检出 `scanned=true`、诚实标 **`partial`** 不编数、4/4 页真渲染、**0 硬错**（`38e3ff6d` / `1a748652`） | `0.53s / 0.07s / 7.98s` |
+| **`f1` `material-pilot`**（材料旧稿含原生图/表 + CSV + 目标模板，`migrate_rebuild`，精确 8 页） | 继承 `0%`、6 处塌缩、图像拉伸、**12 项硬错** | 继承 **`100%`**、8/8 页真 PDF/PNG（6 种嵌字）、`carry` 迁移原对象、**0 硬错**（`9be49886` / `aae80f90`） | `0.32s / 0.10s / 7.68s` |
+
+- **汇总收益**：5 案合计 **33/33 页真实 PowerPoint 16.0 PDF 导出与逐页 PNG/`contact.jpg` 复核通过**，审计硬错误由基线累计 **57 项降至 0 项**，母版继承率 `0% → 100%`，单案总耗时仅 **8.1–11.5 秒**（远低于 900 秒预算）。
+
+### 2. 零依赖离线自测与合规体检（可一键复跑：`python3 -B tests/selftest.py`）
+- **离线自测与 6 类缺陷注入**：11/11 项通过，精确页数违约/零母版继承/图像拉伸 >5%/封闭 Schema 越权键/`case_id` 类型错/陈旧 `pptx_sha256` 6/6 硬拦截（`rc=1`），中文折行与物理单位 `%` 软提示 0 误杀（`rc=0`）。
+- **官方合规体检**（`check_submission.py`）：**PASS — 0 项红线错误，0 项提醒**（13 个纯 UTF-8 文本文件，总计 <150 KB）。
